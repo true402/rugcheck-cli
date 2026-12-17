@@ -74,15 +74,25 @@ async function printHistory(token: string, chain: string, key: string | undefine
   }
 }
 
+/** The exit code people gate a buy on: 0 ONLY for a verdict of ok or caution. No verdict is a failed
+ *  check, so it exits 1 like AVOID and every other failure. */
+function exitCode(r: Report): 0 | 1 {
+  const rating: unknown = r.verdict?.rating;
+  return rating === 'ok' || rating === 'caution' ? 0 : 1;
+}
+
 function printVerdict(token: string, r: Report, free: boolean, chain = 'base') {
   // The verdict is the server's text: printable() strips escape/control sequences, so a hostile
   // SERVER_URL cannot repaint an AVOID as OK, rewrite the terminal title, or plant a hyperlink.
-  const rating = printable(r.verdict?.rating ?? 'unknown');
+  const shown = printable(r.verdict?.rating ?? 'none');
+  // The badge follows the RAW rating, as the exit code does: text that only cleans up to 'ok' is no OK.
+  const rating: unknown = r.verdict?.rating;
   const score = printable(r.safety?.score ?? '?');
   const badge =
     rating === 'avoid' ? `${C.red}${C.bold}🛑 AVOID${C.reset}` :
     rating === 'caution' ? `${C.yellow}${C.bold}⚠️  CAUTION${C.reset}` :
-    rating === 'ok' ? `${C.green}${C.bold}✅ OK${C.reset}` : rating;
+    rating === 'ok' ? `${C.green}${C.bold}✅ OK${C.reset}` :
+    `${C.red}${C.bold}NO VERDICT${C.reset} — no verdict was obtained (rating: ${shown}); treat this token as unchecked`;
   process.stdout.write(`\n${C.bold}true402 rugcheck${C.reset} · ${short(token)} ${C.dim}on ${chain}${C.reset}${free ? `  ${C.dim}(free trial)${C.reset}` : ''}\n`);
   process.stdout.write(`${badge}  ${C.dim}(score ${score}/100)${C.reset}\n`);
   const listed: unknown = r.verdict?.reasons;
@@ -151,7 +161,7 @@ async function main() {
         const r = (await res.json()) as Report;
         printVerdict(arg, r, true, chain);
         if (wantHistory) await printHistory(arg, chain, undefined);
-        process.exit(r.verdict?.rating === 'avoid' ? 1 : 0); // non-zero on a rug → scriptable
+        process.exit(exitCode(r)); // non-zero on a rug → scriptable
       }
     } catch {
       // network issue → fall through to the pay prompt
@@ -170,7 +180,7 @@ async function main() {
     const r = await payStall<Report>(`/v1/${chain}/token-report`, { token: arg }, { payerPrivateKey: key, baseUrl: BASE_URL });
     printVerdict(arg, r, false, chain);
     if (wantHistory) await printHistory(arg, chain, key);
-    process.exit(r.verdict?.rating === 'avoid' ? 1 : 0); // non-zero on a rug → scriptable/CI-able
+    process.exit(exitCode(r)); // non-zero on a rug → scriptable/CI-able
   } catch (e) {
     // The message carries the server's own error body (serverReason) — strip it like any server text.
     process.stderr.write(`${C.red}check failed:${C.reset} ${printable(e instanceof Error ? e.message : String(e))}\n`);
