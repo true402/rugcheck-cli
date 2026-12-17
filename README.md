@@ -21,7 +21,7 @@ true402 rugcheck · 0x4ed4…Efed on base
 checked on-chain: honeypot sim + liquidity + ownership · true402.dev
 ```
 
-- **Exits non-zero on an AVOID verdict** — gate a script or CI step on it.
+- **Exits 0 only on an OK or CAUTION verdict** — gate a script or CI step on it. `1` = AVOID, a failed check or no verdict; `2` = free trial unavailable and no key set.
 - `PAYER_PRIVATE_KEY` is a Base wallet holding a little USDC (gas is sponsored by the facilitator).
 - The check **refuses to sign more than $0.25** for a single call, so a rogue endpoint can't drain the payer.
 
